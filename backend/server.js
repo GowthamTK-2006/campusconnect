@@ -1,12 +1,12 @@
+
 require("dotenv").config();
+
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
-require("dotenv").config();
 
 const connectDB = require("./config/db");
 
-// Import routes
 const coordinatorRoutes = require("./routes/coordinatorRoutes");
 const eventRoutes = require("./routes/eventRoutes");
 const studentRoutes = require("./routes/studentRoutes");
@@ -14,46 +14,39 @@ const eventRegistrationRoutes = require("./routes/eventRegistrationRoutes");
 
 const app = express();
 
-// ==========================================
-// MIDDLEWARE
-// ==========================================
-
+// CORS
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL,
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
   })
 );
 
+// Body parsing
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Connect to MongoDB before processing API requests
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
-// ==========================================
-// SERVE EVENT IMAGES
-// ==========================================
+// Serve old local uploads if needed
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-app.use(
-  "/uploads",
-  express.static(path.join(__dirname, "uploads"))
-);
-
-// ==========================================
-// API ROUTES
-// ==========================================
-
+// API routes
 app.use("/api/coordinators", coordinatorRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/registrations", eventRegistrationRoutes);
 
-// ==========================================
-// HOME ROUTE
-// ==========================================
-
+// Home route
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -62,21 +55,16 @@ app.get("/", (req, res) => {
   });
 });
 
-// ==========================================
-// HEALTH CHECK
-// ==========================================
-
+// Health check
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
-    message: "Server is healthy"
+    message: "Server is healthy",
+    mongodb: "Connected"
   });
 });
 
-// ==========================================
-// INVALID ROUTE
-// ==========================================
-
+// Invalid route
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -84,10 +72,7 @@ app.use((req, res) => {
   });
 });
 
-// ==========================================
-// GLOBAL ERROR HANDLER
-// ==========================================
-
+// Global error handler
 app.use((error, req, res, next) => {
   console.error("Server Error:", error);
 
@@ -97,30 +82,22 @@ app.use((error, req, res, next) => {
   });
 });
 
-// ==========================================
-// START SERVER
-// ==========================================
+// Local development only
+if (require.main === module) {
+  const PORT = process.env.PORT || 5000;
 
-const PORT = process.env.PORT || 5000;
-
-const startServer = async () => {
-  try {
-    await connectDB();
-
-    app.listen(PORT, () => {
-      console.log("--------------------------------------");
-      console.log("KLN CampusConnect Backend Started");
-      console.log(`Server: http://localhost:${PORT}`);
-      console.log(`Health: http://localhost:${PORT}/api/health`);
-      console.log("MongoDB: Connected");
-      console.log("Event image uploads: Enabled");
-      console.log("--------------------------------------");
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`KLN CampusConnect running on port ${PORT}`);
+        console.log(`Health: http://localhost:${PORT}/api/health`);
+      });
+    })
+    .catch((error) => {
+      console.error("Server Startup Failed:", error.message);
+      process.exit(1);
     });
+}
 
-  } catch (error) {
-    console.error("Server Startup Failed:", error.message);
-    process.exit(1);
-  }
-};
-
-startServer();
+// IMPORTANT: Export Express app for Vercel
+module.exports = app;
